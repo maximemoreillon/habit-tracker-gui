@@ -1,211 +1,123 @@
 <script lang="ts">
-	import type Habit from '$lib/habit';
-
-	import Textfield from '@smui/textfield';
-	import Button, { Label, Icon } from '@smui/button';
-	import Snackbar, { Actions, Label as SnackbarLabel } from '@smui/snackbar';
-	import IconButton from '@smui/icon-button';
-
-	import HabitsTable from '$lib/HabitsTable.svelte';
-	import MonthSelector from '$lib/MonthSelector.svelte';
-
+	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
-	import { onMount } from 'svelte';
-	import { currentUser } from '$lib/firebase';
+	import { resolve } from '$app/paths';
+	import HabitFields, { trimFields } from '#lib/components/HabitFields.svelte';
+	import HabitsTable from '#lib/components/HabitsTable.svelte';
+	import MonthSelector from '#lib/components/MonthSelector.svelte';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { showError } from '#lib/errors.js';
+	import { deleteHabit, getHabit, updateHabit } from '#lib/habits.js';
+	import { getUid } from '#lib/session.svelte.js';
+	import { DEFAULT_COLOR, type Habit } from '#lib/types.js';
+	import type { PageProps } from './$types';
 
-	import { page } from '$app/stores';
-	import { getFirestore, collection, doc, getDoc, deleteDoc, updateDoc } from 'firebase/firestore';
+	let { params }: PageProps = $props();
 
-	const firestore = getFirestore();
-
-	let habit: Habit;
-	let month = new Date().getMonth();
-	let year = new Date().getFullYear();
-
-	let snackbar: Snackbar;
-	let snackbarMessage: string;
-
-	const { id } = $page.params;
-
-	const defaultColor = '#c00000';
-
-	// TODO: find better way
-	onMount(() => {
-		currentUser.subscribe((user) => {
-			if (user === null) goto('/login');
-			getHabit();
-		});
+	const uid = getUid();
+	const getFields = (habit?: Habit | null) => ({
+		title: habit?.title ?? '',
+		category: habit?.category ?? '',
+		description: habit?.description ?? '',
+		color: habit?.color || DEFAULT_COLOR
 	});
 
-	async function getHabit() {
-		if (!$currentUser) return;
+	// undefined: loading, null: not found
+	let habit = $state.raw<Habit | null>();
+	let fields = $state(getFields());
+	let busy = $state(false);
+	let year = $state(new Date().getFullYear());
+	let month = $state(new Date().getMonth());
+
+	$effect(() => {
+		let cancelled = false;
+		habit = undefined;
+		getHabit(uid, params.id)
+			.then((result) => {
+				if (cancelled) return;
+				habit = result;
+				fields = getFields(result);
+			})
+			.catch(showError);
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	async function save(event: SubmitEvent) {
+		event.preventDefault();
+		if (busy || !habit || !fields.title.trim()) return;
+		busy = true;
 		try {
-			const collectionRef = collection(firestore, 'users', $currentUser.uid, 'habits');
-
-			const docRef = doc(collectionRef, id);
-			const docSnap = await getDoc(docRef);
-			// Adding id to be consistent with schema
-			habit = { id, ...docSnap.data() } as Habit;
+			const updated = { id: habit.id, ...trimFields(fields) };
+			await updateHabit(uid, updated);
+			habit = updated;
+			toast.success('Habit updated');
 		} catch (error) {
-			alert(error);
-			console.error(error);
-		}
-	}
-
-	async function deleteHabit() {
-		if (!$currentUser) return;
-		if (!confirm('Delete habit?')) return;
-		try {
-			const collectionRef = collection(firestore, 'users', $currentUser.uid, 'habits');
-
-			const docRef = doc(collectionRef, id);
-			await deleteDoc(docRef);
-			goto('/habits');
-		} catch (error) {
-			alert(error);
-			console.error(error);
-		}
-	}
-
-	async function updateHabit() {
-		if (!$currentUser) return;
-		try {
-			const collectionRef = collection(firestore, 'users', $currentUser.uid, 'habits');
-			const docRef = doc(collectionRef, id);
-			// { [x: string]: any; } is the type expected bu updateDoc
-			await updateDoc(docRef, habit as { [x: string]: any });
-			snackbarMessage = 'Habit saved';
-		} catch (error) {
-			alert(error);
-			snackbarMessage = 'An error occured while saving the habit';
-			console.error(error);
+			showError(error);
 		} finally {
-			snackbar.open();
+			busy = false;
+		}
+	}
+
+	async function remove() {
+		if (busy || !habit) return;
+		busy = true;
+		try {
+			await deleteHabit(uid, habit.id);
+			toast.success('Habit deleted');
+			await goto(resolve('/habits'), { replace: true });
+		} catch (error) {
+			showError(error);
+		} finally {
+			busy = false;
 		}
 	}
 </script>
 
-<div class="toolbar">
-	<Button href="/habits">
-		<Icon class="material-icons">arrow_back</Icon>
-		<Label>My habits</Label>
-	</Button>
-	<div class="spacer" />
-	<Button type="submit" on:click={updateHabit}>
-		<Icon class="material-icons">save</Icon>
-		<Label>Save</Label>
-	</Button>
-	<Button type="submit" on:click={deleteHabit}>
-		<Icon class="material-icons">delete</Icon>
-		<Label>Delete</Label>
-	</Button>
-</div>
-
-<h2>Habit</h2>
-
-{#if $currentUser}
-	{#if habit}
-		<div class="habit-details">
-			<div class="row">
-				<Textfield
-					bind:value={habit.title}
-					label="Title"
-					type="text"
-					input$emptyValueNull
-					input$emptyValueUndefined
-				/>
-				<Textfield
-					bind:value={habit.category}
-					label="Category"
-					type="text"
-					input$emptyValueNull
-					input$emptyValueUndefined
-				/>
-
-				<div class="color-selector-wrapper">
-					<Icon class="material-icons">palette</Icon>
-					<input type="color" bind:value={habit.color} class="color-selector" />
-
-					<IconButton
-						disabled={habit.color === defaultColor}
-						type="submit"
-						class="material-icons"
-						on:click={() => {
-							habit.color = defaultColor;
-						}}
-					>
-						refresh
-					</IconButton>
-				</div>
-			</div>
-			<div class="row">
-				<Textfield
-					class="description"
-					bind:value={habit.description}
-					label="Description"
-					type="text"
-					input$emptyValueNull
-					input$emptyValueUndefined
-				/>
-			</div>
-		</div>
-
-		<h4>Achievements</h4>
-		<p>
-			<MonthSelector bind:month bind:year />
-		</p>
-
-		<HabitsTable {month} {year} habits={[habit]} hideHabitName preventCategorization />
-
-		<Snackbar bind:this={snackbar}>
-			<SnackbarLabel>{snackbarMessage}</SnackbarLabel>
-			<Actions>
-				<IconButton class="material-icons" title="Dismiss">close</IconButton>
-			</Actions>
-		</Snackbar>
-	{:else}
-		<p>Habit not found</p>
-	{/if}
+{#if habit === undefined}
+	<Spinner class="mx-auto size-8" />
+{:else if habit === null}
+	<p>
+		This habit does not exist. <a href={resolve('/habits')} class="underline">Back to habits</a>
+	</p>
 {:else}
-	<p>Only authenticated users can see this resource</p>
+	<div class="grid gap-6">
+		<Button variant="ghost" href={resolve('/habits')} class="justify-self-start">
+			<ArrowLeftIcon /> My habits
+		</Button>
+
+		<h1 class="text-2xl font-semibold break-words">{habit.title}</h1>
+
+		<form onsubmit={save} class="grid max-w-md gap-4">
+			<HabitFields bind:fields />
+			<div class="flex gap-2">
+				<Button type="submit" disabled={busy || !fields.title.trim()}>Save</Button>
+				<AlertDialog.Root>
+					<AlertDialog.Trigger class={buttonVariants({ variant: 'destructive' })} disabled={busy}>
+						Delete
+					</AlertDialog.Trigger>
+					<AlertDialog.Content>
+						<AlertDialog.Header>
+							<AlertDialog.Title>Delete this habit?</AlertDialog.Title>
+							<AlertDialog.Description>
+								The habit and all of its achievements will be permanently deleted.
+							</AlertDialog.Description>
+						</AlertDialog.Header>
+						<AlertDialog.Footer>
+							<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+							<AlertDialog.Action variant="destructive" onclick={remove}>Delete</AlertDialog.Action>
+						</AlertDialog.Footer>
+					</AlertDialog.Content>
+				</AlertDialog.Root>
+			</div>
+		</form>
+
+		<h2 class="text-lg font-semibold">Achievements</h2>
+		<MonthSelector bind:year bind:month />
+		<HabitsTable habits={[habit]} {year} {month} showTitles={false} categorize={false} />
+	</div>
 {/if}
-
-<style>
-	.toolbar {
-		display: flex;
-	}
-	.spacer {
-		flex-grow: 1;
-	}
-
-	.habit-details {
-		display: flex;
-		flex-direction: column;
-		gap: 1em;
-	}
-
-	.habit-details .row {
-		display: flex;
-		align-items: center;
-		gap: 0.5em;
-		flex-wrap: wrap;
-	}
-
-	:global(.row > *) {
-		flex-grow: 1;
-	}
-
-	.color-selector-wrapper {
-		display: flex;
-		align-items: center;
-		gap: 0.5em;
-		flex-basis: 0;
-		flex-grow: 0;
-	}
-
-	.color-selector {
-		flex-grow: 1;
-		background-color: transparent;
-		border-radius: 0.5em;
-	}
-</style>

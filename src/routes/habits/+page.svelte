@@ -1,78 +1,43 @@
 <script lang="ts">
-	import type Habit from '$lib/habit';
-	import type { Unsubscribe } from 'firebase/firestore';
+	import HabitsTable from '#lib/components/HabitsTable.svelte';
+	import MonthSelector from '#lib/components/MonthSelector.svelte';
+	import NewHabitDialog from '#lib/components/NewHabitDialog.svelte';
+	import * as Empty from '#lib/components/ui/empty/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { watchHabits } from '#lib/habits.js';
+	import { getUid } from '#lib/session.svelte.js';
+	import type { Habit } from '#lib/types.js';
 
-	import { currentUser } from '$lib/firebase';
-	import { onDestroy } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { collection, getFirestore, onSnapshot } from 'firebase/firestore';
+	const uid = getUid();
+	let habits = $state.raw<Habit[]>();
+	let year = $state(new Date().getFullYear());
+	let month = $state(new Date().getMonth());
 
-	import MonthSelector from '$lib/MonthSelector.svelte';
-	import HabitsTable from '$lib/HabitsTable.svelte';
-	import NewHabitDialog from '$lib/NewHabitDialog.svelte';
-	import LinearProgress from '@smui/linear-progress';
-
-	import { onMount } from 'svelte';
-	import type { User } from 'firebase/auth';
-
-	const firestore = getFirestore();
-
-	let unsub: Unsubscribe;
-	let habits: Habit[] = [];
-	let month = new Date().getMonth();
-	let year = new Date().getFullYear();
-
-	let loading = false;
-
-	// TODO: find better way
-	onMount(() => {
-		currentUser.subscribe((user) => {
-			if (user === null) goto('/login');
-			if (!user) return;
-			subScribeToCollection(user);
-		});
-	});
-
-	function subScribeToCollection(user: User) {
-		loading = true;
-		const collectionRef = collection(firestore, 'users', user.uid, 'habits');
-		// TODO: check if data gets updated if another user updates his habits. Probably not though
-		// NOTE: does not query subcollections?
-		unsub = onSnapshot(collectionRef, (collection) => {
-			habits = collection.docs.map((doc) => ({ id: doc.id, ...doc.data() })) as Habit[];
-			loading = false;
-		});
-	}
-
-	onDestroy(() => {
-		if (unsub) unsub();
-	});
+	$effect(() =>
+		watchHabits(uid, (result) => {
+			habits = result;
+		})
+	);
 </script>
 
-<h2>My Habits</h2>
+<div class="grid gap-6">
+	<div class="flex items-center justify-between">
+		<h1 class="text-2xl font-semibold">My habits</h1>
+		<NewHabitDialog />
+	</div>
 
-{#if $currentUser}
-	<NewHabitDialog />
+	<MonthSelector bind:year bind:month />
 
-	{#if loading}
-		<LinearProgress indeterminate />
+	{#if !habits}
+		<Spinner class="mx-auto size-8" />
+	{:else if habits.length}
+		<HabitsTable {habits} {year} {month} />
 	{:else}
-		<div class="tools">
-			<MonthSelector bind:month bind:year />
-		</div>
-
-		<!-- TODO: consider vertical layout for smartphones -->
-		<!-- Grid can probably not be used because number of column depends on number of days -->
-		<HabitsTable {habits} {month} {year} />
+		<Empty.Root>
+			<Empty.Header>
+				<Empty.Title>No habits yet</Empty.Title>
+				<Empty.Description>Create one to get started.</Empty.Description>
+			</Empty.Header>
+		</Empty.Root>
 	{/if}
-{:else}
-	<p>This content is only accessible to authenticated users</p>
-{/if}
-
-<style>
-	.tools {
-		display: flex;
-		align-items: center;
-		margin-bottom: 2rem;
-	}
-</style>
+</div>

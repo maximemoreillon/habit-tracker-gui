@@ -1,28 +1,15 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 	<head>
-		<title>Habit tracker</title>
-
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width" />
-
-		<link rel="icon" href="%sveltekit.assets%/logo.png" />
-
-		<!-- PWA -->
-		<!-- Not sure if necessary -->
-		<!-- https://vite-pwa-org.netlify.app/guide/pwa-minimal-requirements.html#entry-point -->
-		<link rel="mask-icon" href="%sveltekit.assets%/logo.png" color="#FFFFFF" />
-		<!-- TODO: this is most likely wrong as size does not match -->
-		<link rel="apple-touch-icon" href="%sveltekit.assets%/logo.png" sizes="180x180" />
-		<meta name="theme-color" content="#444444" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="description" content="A simple habit tracker" />
-
-		<!-- SMUI -->
-		<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
-		<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto+Mono" />
-		<link rel="stylesheet" href="/smui.css" media="(prefers-color-scheme: light)" />
-		<link rel="stylesheet" href="/smui-dark.css" media="screen and (prefers-color-scheme: dark)" />
-
+		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+		<link rel="icon" href="%sveltekit.assets%/logo.png" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/pwa-192x192.png" />
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<title>Habit tracker</title>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
