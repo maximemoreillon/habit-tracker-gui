@@ -4,7 +4,7 @@
 	import { signOut } from 'firebase/auth';
 	import { ModeWatcher } from 'mode-watcher';
 	import { goto } from '$app/navigation';
-	import { asset, resolve } from '$app/paths';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
@@ -40,14 +40,7 @@
 
 <header class="border-b">
 	<div class="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4">
-		<a href={resolve('/habits')} class="mr-auto flex items-center gap-2 font-semibold">
-			<img
-				src={asset('logo.png')}
-				alt=""
-				class="size-9 motion-safe:animate-[spin_60s_linear_infinite]"
-			/>
-			Habit tracker
-		</a>
+		<a href={resolve('/habits')} class="mr-auto text-lg font-semibold">Habits</a>
 		{#if user}
 			<span class="hidden text-sm text-muted-foreground sm:inline">{user.email}</span>
 			<Button variant="outline" onclick={logout}><LogOutIcon /> Logout</Button>
